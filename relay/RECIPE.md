@@ -143,6 +143,19 @@ Buttons are 28px high with 7px corners and 12px text.
 
 Persist as flag files in `~/.cache/relay/`: `auto-refine.off`, `screen-context.on`.
 
+A layout block's `props` override the constants per block: `locale`, `refiner`,
+`codexModel`, `maxSeconds`, and `colors` (merged over the palette: theme colors,
+`field`, `fieldText`, `fieldBorder`, `header`, `title`, plus `titleFont` for the
+title band). Missing keys keep the defaults.
+
+### Shared state
+
+- `relay.recording`: set `true` while starting or recording, `false` otherwise and on close.
+- `relay.attach`: other mods put `[{ path, name }]` PNGs here. Every 500 ms Relay
+  takes the list, clears it, makes thumbnails and attaches the files it does not
+  already have. A hidden block does not run, so this is how a dock button hands
+  over screenshots taken while the panel is hidden.
+
 ---
 
 ## Built from
@@ -171,7 +184,7 @@ mods/relay/
 
 One View.
 
-- **`herdr` functions:** `exec`, `hc`, `run` (`pane.focus`), `theme`, `home`,
+- **`herdr` functions:** `exec`, `hc`, `run` (`pane.focus`), `theme`, `home`, `props`, `shared`, `setShared`,
   `appHome`, `checking`, `readTextFile`, `watchFolder`, `spaces`, `panes`,
   `focused`, `nextCommand`, `window`.
 - **`gpui-base`:** `v_flex`, `h_flex`, `TextareaState` / `Textarea`,

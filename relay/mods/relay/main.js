@@ -7,7 +7,7 @@
 // <id>.status; creating <id>.stop ends the recording.
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, InputState, Input } from "gpui-base";
-import { exec, hc, run, theme, home, appHome, checking, readTextFile, watchFolder, spaces, panes, focused, nextCommand, window } from "herdr";
+import { exec, hc, run, theme, home, appHome, checking, readTextFile, watchFolder, spaces, panes, focused, nextCommand, window, props, shared, setShared } from "herdr";
 
 const DIR = `${home()}/.cache/relay`;
 // Speech recognition language, passed to the helper (Apple locale id, e.g. en-US, ja-JP).
@@ -22,6 +22,25 @@ const MAX_SECONDS = 300;
 // This mod's own folder. Herdr has no API for it: if the mod is installed under another
 // name, change "relay" here too.
 const MOD = `${appHome()}/mods/relay`;
+// A layout can override the defaults above per block, without editing this file:
+// "content": { "mod": "relay", "props": { "locale": "zh-TW", "refiner": "claude",
+//   "codexModel": "", "maxSeconds": 300, "colors": { "accent": "#f26f21", "titleFont": "..." } } }
+// colors overrides any palette role below (theme colors plus field, fieldText,
+// fieldBorder, header, title) and titleFont (the title band's font).
+const settings = () => {
+  const p = props() ?? {};
+  return {
+    locale: p.locale || LOCALE,
+    refiner: p.refiner || REFINER,
+    codexModel: p.codexModel ?? CODEX_MODEL,
+    maxSeconds: Number(p.maxSeconds) || MAX_SECONDS,
+    colors: p.colors && typeof p.colors === "object" ? p.colors : {},
+  };
+};
+// Shared state for other mods: "relay.recording" (true while recording), and
+// "relay.attach", a list of { path, name } PNGs another mod hands over to attach.
+const RECORDING = "relay.recording";
+const ATTACH = "relay.attach";
 const REFINE = `${MOD}/refine.py`;
 
 // Herdr's exec gets a login (not interactive) shell PATH, which may miss `claude`, `codex`, `hc`.
@@ -45,9 +64,9 @@ const THUMBS_ABS = `${appHome()}/${THUMBS}`;
 const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 
 // Panel colors: the app theme (light or dark), plus a few roles named after their use.
-const palette = () => {
+const palette = (colors = {}) => {
   const t = theme();
-  return { ...t, field: t.surface, fieldText: t.foreground, fieldBorder: t.input, header: t.chrome, title: t.foreground };
+  return { ...t, field: t.surface, fieldText: t.foreground, fieldBorder: t.input, header: t.chrome, title: t.foreground, ...colors };
 };
 
 // A terminal's program icon from the app's program table (claude, codex, zsh...), drawn as a
@@ -75,6 +94,7 @@ const FILTER_FROM = 8; // the picker gets a search box from this many terminals
 
 export default class Relay extends View {
   init(_props, cx) {
+    this.cfg = settings();
     this.phase = "idle";   // idle | starting | recording | finishing
     this.id = null;
     this.live = "";
@@ -109,7 +129,7 @@ export default class Relay extends View {
     // Refine needs the claude or codex CLI: without one the rewrite buttons and auto rewrite are hidden.
     cx.spawn(async (cx) => {
       const has = async (cmd) => (await exec("env", [`PATH=${await envPath()}`, "sh", "-c", `command -v ${cmd}`]).catch(() => ({ code: 1 }))).code === 0;
-      const order = REFINER === "auto" ? ["claude", "codex"] : [REFINER];
+      const order = this.cfg.refiner === "auto" ? ["claude", "codex"] : [this.cfg.refiner];
       for (const e of order) if (await has(e)) { this.set(cx, { engine: e }); return; }
     });
     cx.spawn(async (cx) => {
@@ -146,11 +166,15 @@ export default class Relay extends View {
           if (!ok) await exec("sleep", ["0.3"]).catch(() => null);
         }
         if (!ok) continue;
-        await exec("sips", ["-Z", "192", "-p", "120", "192", "--padColor", "1E1F22", path, "--out", `${THUMBS_ABS}/${name}`]).catch(() => null);
+        await this.thumb(path, name);
         if (!this.shots.some((x) => x.name === name)) this.set(cx, { shots: [...this.shots, { path, name }] });
         this.flash(cx, "Screenshot attached");
       }
     }
+  }
+
+  thumb(path, name) {
+    return exec("sips", ["-Z", "192", "-p", "120", "192", "--padColor", "1E1F22", path, "--out", `${THUMBS_ABS}/${name}`]).catch(() => null);
   }
 
   // VoiceInput.app is built from helper/ on first use: swiftc plus ad-hoc signing,
@@ -196,6 +220,8 @@ export default class Relay extends View {
 
   set(cx, patch) {
     Object.assign(this, patch);
+    const rec = this.phase === "recording" || this.phase === "starting";
+    if (rec !== this.sharedRec && !checking()) { this.sharedRec = rec; setShared(RECORDING, rec); }
     cx.notify();
   }
 
@@ -216,7 +242,7 @@ export default class Relay extends View {
       const id = `relay-${Date.now()}`;
       this.set(cx, { phase: "starting", id, live: "", msg: "" });
       this.prefetch = this.screenCtx && this.engine ? this.readScreen(id, this.target) : null;
-      const r = await exec("open", ["-n", "-a", APP, "--args", "--id", id, "--max", String(MAX_SECONDS), "--locale", LOCALE, "--dir", DIR]).catch((e) => ({ code: -1, stderr: String(e) }));
+      const r = await exec("open", ["-n", "-a", APP, "--args", "--id", id, "--max", String(this.cfg.maxSeconds), "--locale", this.cfg.locale, "--dir", DIR]).catch((e) => ({ code: -1, stderr: String(e) }));
       if (r.code !== 0) { this.set(cx, { phase: "idle", msg: `Could not start VoiceInput.app: ${(r.stderr || "").trim()}` }); return; }
       await this.follow(cx, id);
     });
@@ -264,9 +290,24 @@ export default class Relay extends View {
   }
 
   async tick(cx) {
+    await this.takeHanded(cx);
     if (this.phase !== "finishing" && !this.refining) return;
     if (this.refining) this.stage = (await read(STAGE)).trim() || null;
     cx.notify();
+  }
+
+  // PNGs another mod handed over in shared "relay.attach" (for example a dock button that
+  // watches SHOTS while this panel is hidden and so not running).
+  async takeHanded(cx) {
+    const handed = shared(ATTACH);
+    if (!Array.isArray(handed) || !handed.length) return;
+    setShared(ATTACH, []);
+    const have = new Set(this.shots.map((x) => x.name));
+    const add = handed.filter((x) => x?.path && x?.name && !have.has(x.name));
+    if (!add.length) return;
+    for (const x of add) await this.thumb(x.path, x.name);
+    this.set(cx, { shots: [...this.shots, ...add] });
+    this.flash(cx, add.length > 1 ? `${add.length} screenshots attached` : "Screenshot attached");
   }
 
   toggleAuto(cx) {
@@ -463,7 +504,7 @@ export default class Relay extends View {
       const own = this.screenCtx && !screenFile ? await this.readScreen(`refine-${Date.now()}`, this.target) : null;
       if (own) screenFile = own.file;
       const ctx = this.screenCtx && screenFile ? ["--screen-file", screenFile] : [];
-      const args = ["/usr/bin/python3", REFINE, "--mode", mode, "--engine", this.engine, ...(CODEX_MODEL ? ["--codex-model", CODEX_MODEL] : []), "--locale", LOCALE, ...ctx];
+      const args = ["/usr/bin/python3", REFINE, "--mode", mode, "--engine", this.engine, ...(this.cfg.codexModel ? ["--codex-model", this.cfg.codexModel] : []), "--locale", this.cfg.locale, ...ctx];
       const script = 'printf %s "$1" | "${@:2}"';
       const r = await exec("env", [`PATH=${await envPath()}`, "LC_CTYPE=UTF-8", "bash", "-c", script, "bash", text, ...args], { timeout: 90000 })
         .catch((e) => ({ code: -1, stderr: String(e) }));
@@ -519,12 +560,13 @@ export default class Relay extends View {
     this.watch?.cancel?.();
     this.shotWatch?.cancel?.();
     if (this.id) await exec("touch", [`${DIR}/${this.id}.stop`]);
+    if (this.sharedRec) setShared(RECORDING, false);
   }
 
   // A side panel: sections split by borders, a status header (dot + bold line),
   // small dim labels, 12px rows and buttons.
   render(cx) {
-    const t = palette();
+    const t = palette(this.cfg.colors);
     const busy = this.phase !== "idle" || Boolean(this.refining) || Boolean(this.building);
     const text = this.text.value().trim();
     const btn = (id, label, primary, action, enabled = true) => h_flex().id(id).h(28).px(12).items_center().justify_center().rounded(7)
@@ -546,7 +588,7 @@ export default class Relay extends View {
     const title = h_flex().flex_none().justify_between().items_center().gap(8).px(12).py(9).rounded_t(10).bg(t.header).border_b(2).border_color(t.accent)
       .child(h_flex().flex_none().gap(7).items_center()
         .child(svg("mods/relay/send.svg").size(16).flex_none().text_color(t.accent))
-        .child(div().text_size(15).font_bold().text_color(t.title).child("Relay")))
+        .child(div().when(Boolean(t.titleFont), (el) => el.font_family(t.titleFont)).text_size(15).font_bold().text_color(t.title).child("Relay")))
       .child(h_flex().min_w(0).gap(6).items_center()
         .child(div().flex_none().size(8).rounded(4).bg(status[0]).when(this.phase !== "idle" || Boolean(this.refining) || this.sending, (el) => el.loop("opacity", { from: 0.3, to: 1, period: 1200 })))
         .child(div().min_w(0).truncate().text_size(12).text_color(t.muted).child(status[1])));
@@ -628,7 +670,7 @@ export default class Relay extends View {
         .child(btn("copy", "Copy", false, (_e, cx) => this.copy(cx), Boolean(text)))
         .child(btn("clear", "Clear", false, (_e, cx) => { this.text.set_value(""); this.set(cx, { undo: null }); }, Boolean(text) && !busy)))
       .when(Boolean(this.engine), (el) => el.child(settings))
-      .when(!this.engine, (el) => el.child(div().text_size(11).text_color(t.dim).child(REFINER === "auto" ? "No claude or codex CLI found: rewrite and clean up are off" : `${REFINER} CLI not found: rewrite and clean up are off`)));
+      .when(!this.engine, (el) => el.child(div().text_size(11).text_color(t.dim).child(this.cfg.refiner === "auto" ? "No claude or codex CLI found: rewrite and clean up are off" : `${this.cfg.refiner} CLI not found: rewrite and clean up are off`)));
     const actions = v_flex().flex_none().gap(6).px(12).pt(8).pb(12)
       .child(h_flex().gap(6).items_center()
         .child(btn("rec", recLabel, false, (_e, cx) => (this.phase === "idle" ? this.start(cx) : this.stop(cx)), this.phase === "idle" || recording).flex_1())
