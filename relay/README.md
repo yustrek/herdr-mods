@@ -104,6 +104,38 @@ const MOD = `${appHome()}/mods/relay`;  // the mod's own folder
 - `REFINER` — `auto` picks `claude` if installed, else `codex`.
 - `MOD` — Herdr gives a mod no way to find its own folder. Installed under another name, change this and the `svg("mods/relay/…")` icon paths.
 
+### Layout props
+
+To change settings without editing `main.js` (so updates are a plain copy), set
+them on the Relay block in your own layout. Every key is optional:
+
+```json
+"content": {
+  "mod": "relay",
+  "props": {
+    "locale": "zh-TW",
+    "refiner": "claude",
+    "codexModel": "",
+    "maxSeconds": 300,
+    "colors": { "accent": "#f26f21", "header": "#c2b49d", "titleFont": "Yuanti TC" }
+  }
+}
+```
+
+- `colors` overrides any theme color the panel uses, plus its own roles: `field`, `fieldText`, `fieldBorder`, `header`, `title`, and `titleFont`.
+
+### Shared state
+
+For other mods, such as a dock button:
+
+| Key | Direction | Value |
+| :-- | :-------- | :---- |
+| `relay.recording` | Relay writes | `true` while recording |
+| `relay.attach` | other mods write | a list of `{ "path", "name" }` PNGs to attach; Relay takes them and clears the list |
+
+A hidden layout block does not run, so a mod that watches `~/.cache/relay/shots/`
+can hand new screenshots over through `relay.attach` and show the block.
+
 ### Rewrite engines
 
 | Engine      | Runs                      | Latency |
