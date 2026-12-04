@@ -1,0 +1,14 @@
+{
+  "place": "right",
+  "size": 320,
+  "title": "Agent Relay",
+  "focusable": true,
+  "palette": [
+    {
+      "title": "Agent Relay",
+      "command": "mod.open",
+      "args": { "name": "relay" },
+      "words": "agent relay message send prompt voice dictation speech screenshot 語音 輸入 訊息 截圖"
+    }
+  ]
+}

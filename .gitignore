@@ -1,0 +1,13 @@
+.DS_Store
+*.log
+*.app/
+.build-*/
+glossary.txt
+shots/
+thumbs/
+*.png
+!preview.png
+__pycache__/
+# Written by Herdr into every mod folder
+gpui-kit.d.ts
+jsconfig.json
