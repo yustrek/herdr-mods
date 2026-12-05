@@ -11,7 +11,7 @@ installed, rewritten into a clean prompt. Attach screenshots, pick which agent
 terminal gets it, and press Send.
 
 <p align="center">
-  <img src="preview.png" alt="Agent Relay" width="240">
+  <img src="preview.png" alt="Agent Relay" width="660">
 </p>
 
 | Property | Value |

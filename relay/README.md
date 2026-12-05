@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="preview.png" alt="Agent Relay panel" width="300">
+  <img src="preview.png" alt="Agent Relay panel" width="830">
 </p>
 
 ## Features

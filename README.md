@@ -16,7 +16,7 @@
 | [**Agent&nbsp;Relay**](relay/) | Compose prompts for coding agents: built-in macOS dictation, screenshots, prompt rewrite, send to any terminal | macOS&nbsp;26+ |
 
 <p align="center">
-  <a href="relay/"><img src="relay/preview.png" alt="Agent Relay" width="240"></a>
+  <a href="relay/"><img src="relay/preview.png" alt="Agent Relay" width="660"></a>
 </p>
 
 ---
