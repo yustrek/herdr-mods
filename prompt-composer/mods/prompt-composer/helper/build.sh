@@ -9,5 +9,5 @@ swiftc -O -swift-version 5 -o "$tmp/Contents/MacOS/VoiceInput" "$src/VoiceInput.
   echo "swiftc failed. Command Line Tools older than macOS 26 lack SpeechAnalyzer: update them in System Settings > General > Software Update (or softwareupdate --list)." >&2
   rm -rf "$tmp"; exit 4
 }
-codesign --force --sign - --identifier local.herdr.relay "$tmp"
+codesign --force --sign - --identifier local.herdr.prompt-composer "$tmp"
 rm -rf "$app"; mv "$tmp" "$app"

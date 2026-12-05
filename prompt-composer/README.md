@@ -1,4 +1,4 @@
-<h1 align="center">Agent Relay</h1>
+<h1 align="center">Prompt Composer</h1>
 
 <p align="center">
   <b>Compose prompts for your coding agents in a Herdr side panel.</b><br>
@@ -13,13 +13,13 @@
 </p>
 
 <p align="center">
-  <img src="preview.png" alt="Agent Relay panel" width="830">
+  <img src="preview.png" alt="Prompt Composer panel" width="800">
 </p>
 
 ## Features
 
 - **No speech model to install** — dictation uses the SpeechAnalyzer built into macOS: no Whisper model, ffmpeg or Python packages. Audio never leaves your Mac.
-- **Compose, then send** — edit the text and attach screenshots (panel button or a global [Raycast hotkey](extras/raycast/relay-screenshot.sh)) before anything reaches the agent.
+- **Compose, then send** — edit the text and attach screenshots (panel button or a global [Raycast hotkey](extras/raycast/prompt-composer-screenshot.sh)) before anything reaches the agent.
 - **Prompt rewrite** — optional, via the Claude Code or Codex CLI: fixes misheard dev terms (*comet* → *commit*), punctuation and fillers, with your own glossary and the terminal screen as context.
 - **Any target** — pick any terminal in any space, not only the focused one.
 
@@ -36,15 +36,16 @@
 Paste into your Herdr agent:
 
 ```text
-Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/yustrek/herdr-mods/tree/main/relay
+Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/yustrek/herdr-mods/tree/main/prompt-composer
 ```
 
-The panel docks on the right; the command palette gets an **Agent Relay** entry.
+On first install the panel docks on the right. The command palette's **Prompt Composer**
+entry opens it as a floating overlay instead.
 
 ### 2. Record
 
 Press **Record**. The first press compiles the speech helper into
-`~/.cache/relay/VoiceInput.app` (about 30 s). Allow **VoiceInput** to use the
+`~/.cache/prompt-composer/VoiceInput.app` (about 30 s). Allow **VoiceInput** to use the
 microphone when macOS asks.
 
 ### 3. Send
@@ -78,7 +79,7 @@ if a rewrite CLI is found; **Undo** restores the raw text. Press **Send**.
 
 ### Panel menu
 
-Toggled from the **⋯** menu; stored as flag files in `~/.cache/relay/`.
+Toggled from the **⋯** menu; stored as flag files in `~/.cache/prompt-composer/`.
 
 | Option                             | Default |
 | :--------------------------------- | :-----: |
@@ -90,28 +91,28 @@ Toggled from the **⋯** menu; stored as flag files in `~/.cache/relay/`.
 
 ### Constants
 
-At the top of `mods/relay/main.js`:
+At the top of `mods/prompt-composer/main.js`:
 
 ```js
 const LOCALE = "en-US";       // Apple locale id: "zh-TW", "ja-JP", ...
 const REFINER = "auto";       // "auto" | "claude" | "codex"
 const CODEX_MODEL = "";       // empty = Codex default model
 const MAX_SECONDS = 300;      // longest recording
-const MOD = `${appHome()}/mods/relay`;  // the mod's own folder
+const MOD = `${appHome()}/mods/prompt-composer`;  // the mod's own folder
 ```
 
 - `LOCALE` — the rewrite replies in Chinese for `zh-*`, English otherwise. Tested: `en-US`, `zh-TW`.
 - `REFINER` — `auto` picks `claude` if installed, else `codex`.
-- `MOD` — Herdr gives a mod no way to find its own folder. Installed under another name, change this and the `svg("mods/relay/…")` icon paths.
+- `MOD` — Herdr gives a mod no way to find its own folder. Installed under another name, change this and the `svg("mods/prompt-composer/…")` icon paths.
 
 ### Layout props
 
 To change settings without editing `main.js` (so updates are a plain copy), set
-them on the Relay block in your own layout. Every key is optional:
+them on the Prompt Composer block in your own layout. Every key is optional:
 
 ```json
 "content": {
-  "mod": "relay",
+  "mod": "prompt-composer",
   "props": {
     "locale": "zh-TW",
     "refiner": "claude",
@@ -130,11 +131,11 @@ For other mods, such as a dock button:
 
 | Key | Direction | Value |
 | :-- | :-------- | :---- |
-| `relay.recording` | Relay writes | `true` while recording |
-| `relay.attach` | other mods write | a list of `{ "path", "name" }` PNGs to attach; Relay takes them and clears the list |
+| `prompt-composer.recording` | Prompt Composer writes | `true` while recording |
+| `prompt-composer.attach` | other mods write | a list of `{ "path", "name" }` PNGs to attach; Prompt Composer takes them and clears the list |
 
-A hidden layout block does not run, so a mod that watches `~/.cache/relay/shots/`
-can hand new screenshots over through `relay.attach` and show the block.
+A hidden layout block does not run, so a mod that watches `~/.cache/prompt-composer/shots/`
+can hand new screenshots over through `prompt-composer.attach` and show the block.
 
 ### Rewrite engines
 
@@ -148,7 +149,7 @@ Codex skips `~/.codex/config.toml` (plugins, MCP, hooks).
 
 ### Glossary
 
-Your own names and product terms go in `~/.config/herdr-relay/glossary.txt`,
+Your own names and product terms go in `~/.config/prompt-composer/glossary.txt`,
 one per line, optionally with the ways they get misheard:
 
 ```text
@@ -169,13 +170,13 @@ my-service
 ```mermaid
 flowchart LR
     mic([Mic]) --> va[VoiceInput.app<br/>SpeechAnalyzer]
-    va -- "live / final transcript files" --> panel[Relay panel<br/>main.js]
+    va -- "live / final transcript files" --> panel[Prompt Composer panel<br/>main.js]
     panel -- optional --> refine[refine.py] --> cli[claude / codex]
     cli --> panel
     panel -- "hc send" --> term([Agent terminal])
 ```
 
-- `VoiceInput.app` runs with `--id <id> --locale <LOCALE> --max 300 --dir ~/.cache/relay`, writes `<id>.live.txt`, `<id>.final.txt` and `<id>.status`, and stops when `<id>.stop` appears.
+- `VoiceInput.app` runs with `--id <id> --locale <LOCALE> --max 300 --dir ~/.cache/prompt-composer`, writes `<id>.live.txt`, `<id>.final.txt` and `<id>.status`, and stops when `<id>.stop` appears.
 - Screenshots are sent as extra lines: `[Screenshot] <absolute path>`.
 - Full design: [RECIPE.md](RECIPE.md).
 
@@ -191,7 +192,7 @@ flowchart LR
 | Screenshots                | Never               |
 
 - Rewrites go to Anthropic (`claude`) or OpenAI (`codex`).
-- Screenshots stay in `~/.cache/relay/` and are deleted after 7 days. Messages and transcripts are not saved.
+- Screenshots stay in `~/.cache/prompt-composer/` and are deleted after 7 days. Messages and transcripts are not saved.
 
 > [!IMPORTANT]
 > Turn **Rewrite after recording** off to keep everything local unless you
@@ -226,7 +227,7 @@ after), **Raycast** for the hotkey.
 <details>
 <summary><b>Rewrite controls are missing</b></summary>
 
-`claude` / `codex` is not on PATH. Relay reads PATH from `$SHELL -lic`
+`claude` / `codex` is not on PATH. Prompt Composer reads PATH from `$SHELL -lic`
 (zsh, bash, fish) and falls back to a default PATH if that takes over 15 s.
 </details>
 
@@ -242,8 +243,8 @@ after), **Raycast** for the hotkey.
 ## Files
 
 ```text
-relay/
-├── mods/relay/
+prompt-composer/
+├── mods/prompt-composer/
 │   ├── main.js                # the panel
 │   ├── mod.json               # place: right, size: 320, palette entry
 │   ├── refine.py              # rewrite via claude / codex, built-in glossary
@@ -252,7 +253,7 @@ relay/
 │   │   ├── Info.plist         # microphone usage text
 │   │   └── build.sh           # swiftc + ad-hoc codesign
 │   └── *.svg
-├── extras/raycast/relay-screenshot.sh
+├── extras/raycast/prompt-composer-screenshot.sh
 ├── RECIPE.md                  # rebuild brief for agents
 └── preview.png
 ```

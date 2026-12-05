@@ -1,4 +1,4 @@
-<h1 align="center">Agent Relay</h1>
+<h1 align="center">Prompt Composer</h1>
 
 <p align="center">
   <b>Recipe: the brief an agent rebuilds this mod from.</b><br>
@@ -11,16 +11,16 @@ installed, rewritten into a clean prompt. Attach screenshots, pick which agent
 terminal gets it, and press Send.
 
 <p align="center">
-  <img src="preview.png" alt="Agent Relay" width="660">
+  <img src="preview.png" alt="Prompt Composer" width="640">
 </p>
 
 | Property | Value |
 | :------- | :---- |
 | Placement | `place: "right"`, `size: 320`, `focusable: true` |
-| Palette | "Agent Relay" → `mod.open {name: "relay"}` |
+| Palette | "Prompt Composer" → `mod.open {name: "prompt-composer"}` |
 | Runs programs | yes: `exec` and `hc` (see [Built from](#built-from)) |
 | Network | only the rewrite CLI (`claude` / `codex`) and Apple's one-time speech model download |
-| Files outside its folder | `~/.cache/relay/`, `appHome()/relay-thumbs/`, `~/.config/herdr-relay/glossary.txt` |
+| Files outside its folder | `~/.cache/prompt-composer/`, `appHome()/prompt-composer-thumbs/`, `~/.config/prompt-composer/glossary.txt` |
 | Tested with | herdr-app 0.1.20, hc 0.1.23, macOS 27 (Apple Silicon) |
 
 [What you see](#what-you-see) · [How it behaves](#how-it-behaves) · [Built from](#built-from) · [Watch out](#watch-out) · [Done when](#done-when)
@@ -35,7 +35,7 @@ One column, 320px wide, docked on the right (`place: "right"`), on the theme's
 ### 1. Title band
 
 - `theme().chrome` fill, a 2px `accent` bottom border, 12px by 9px padding.
-- **Left:** a 16px send icon (`send.svg`, `accent` color) and "Relay" in 15px bold.
+- **Left:** a 16px send icon (`send.svg`, `accent` color) and "Prompt Composer" in 15px bold.
 - **Right:** an 8px status dot and a 12px `muted` status line.
 
 | Status line | Dot |
@@ -77,7 +77,8 @@ Buttons are 28px high with 7px corners and 12px text.
   Rewrite after recording (on by default) and Include terminal screen in
   rewrite (off by default). Without a rewrite CLI the two rewrite buttons and
   the checkboxes are hidden, and one `dim` line says "No claude or codex CLI
-  found: rewrite and clean up are off".
+  found: rewrite and clean up are off". It checks again every 10 s and when
+  the ⋯ menu opens, until one is found.
 - **Under the buttons**: a status message (11.5px `dim`) and, after a rewrite,
   a timing line such as "⏱ Recording to prompt 2.3 s · Haiku 5.5".
 
@@ -129,7 +130,7 @@ Buttons are 28px high with 7px corners and 12px text.
 
 - macOS interactive capture: drag a region, Space for a window, Esc cancels.
 - A thumbnail card appears; clicking it opens the full image.
-- PNGs dropped into `~/.cache/relay/shots/` from outside Herdr are attached too.
+- PNGs dropped into `~/.cache/prompt-composer/shots/` from outside Herdr are attached too.
 
 ### Send
 
@@ -141,7 +142,7 @@ Buttons are 28px high with 7px corners and 12px text.
 
 ### Settings
 
-Persist as flag files in `~/.cache/relay/`: `auto-refine.off`, `screen-context.on`.
+Persist as flag files in `~/.cache/prompt-composer/`: `auto-refine.off`, `screen-context.on`.
 
 A layout block's `props` override the constants per block: `locale`, `refiner`,
 `codexModel`, `maxSeconds`, and `colors` (merged over the palette: theme colors,
@@ -150,18 +151,20 @@ title band). Missing keys keep the defaults.
 
 ### Shared state
 
-- `relay.recording`: set `true` while starting or recording, `false` otherwise and on close.
-- `relay.attach`: other mods put `[{ path, name }]` PNGs here. Every 500 ms Relay
-  takes the list, clears it, makes thumbnails and attaches the files it does not
-  already have. A hidden block does not run, so this is how a dock button hands
-  over screenshots taken while the panel is hidden.
+- `prompt-composer.recording`: set `true` while starting or recording, `false`
+  otherwise and on close.
+- `prompt-composer.attach`: other mods put `[{ path, name }]` PNGs here. Every
+  500 ms Prompt Composer takes the list, clears it, makes thumbnails and
+  attaches the files it does not already have. A hidden block does not run,
+  so this is how a dock button hands over screenshots taken while the panel
+  is hidden.
 
 ---
 
 ## Built from
 
 ```text
-mods/relay/
+mods/prompt-composer/
 ├── mod.json
 ├── main.js
 ├── refine.py
@@ -178,7 +181,7 @@ mods/relay/
 ### `mod.json`
 
 `place: "right"`, `size: 320`, `focusable: true`, and a palette entry
-"Agent Relay" running `mod.open {name: "relay"}`.
+"Prompt Composer" running `mod.open {name: "prompt-composer"}`.
 
 ### `main.js`
 
@@ -195,13 +198,13 @@ One View.
 
 - `VoiceInput.swift`: Apple SpeechAnalyzer with `SpeechTranscriber`, on device.
 - `Info.plist`: microphone usage text.
-- `build.sh`: `swiftc -O`, ad-hoc `codesign`, into `~/.cache/relay/VoiceInput.app`.
+- `build.sh`: `swiftc -O`, ad-hoc `codesign`, into `~/.cache/prompt-composer/VoiceInput.app`.
 
 The mod runs the app with:
 
 ```sh
-open -n -a ~/.cache/relay/VoiceInput.app --args \
-  --id <id> --max 300 --locale <LOCALE> --dir ~/.cache/relay
+open -n -a ~/.cache/prompt-composer/VoiceInput.app --args \
+  --id <id> --max 300 --locale <LOCALE> --dir ~/.cache/prompt-composer
 ```
 
 They talk through files in that folder:
@@ -216,7 +219,7 @@ They talk through files in that folder:
 ### `refine.py`
 
 Reads stdin, prints the rewrite; system `python3`, no packages. Both engines
-run from `~/.cache/relay`, outside any repo.
+run from `~/.cache/prompt-composer`, outside any repo.
 
 ```sh
 # --engine claude: tools, MCP, slash commands, sessions and setting sources off
@@ -228,7 +231,7 @@ codex exec --ignore-user-config --ignore-rules --skip-git-repo-check \
 ```
 
 It has a built-in glossary of misheard dev terms, plus an optional
-`~/.config/herdr-relay/glossary.txt`.
+`~/.config/prompt-composer/glossary.txt`.
 
 ### Programs and art
 
@@ -240,9 +243,9 @@ It has a built-in glossary of misheard dev terms, plus an optional
 
 ## Watch out
 
-- **The mod's own folder is hard-coded.** `MOD = appHome()/mods/relay` (Herdr
+- **The mod's own folder is hard-coded.** `MOD = appHome()/mods/prompt-composer` (Herdr
   gives a mod no way to find its folder). Installed under another name, change
-  `MOD` in `main.js` and the `svg("mods/relay/…")` paths.
+  `MOD` in `main.js` and the `svg("mods/prompt-composer/…")` paths.
 - **The first recording builds the helper.** About 30 s without a Swift module
   cache, about 1 s with one; the `exec` timeout is raised to 600 s.
   - It needs the Xcode Command Line Tools. Without them `build.sh` exits 3 and
@@ -252,7 +255,7 @@ It has a built-in glossary of misheard dev terms, plus an optional
   - `herdr-app check` kills child processes when it ends, so the build only
     runs in the app (`!checking()`).
 - **The microphone permission belongs to VoiceInput.app** (bundle id
-  `local.herdr.relay`), not to Herdr. A rebuild may ask again. When it is
+  `local.herdr.prompt-composer`), not to Herdr. A rebuild may ask again. When it is
   denied, the panel points to System Settings > Privacy & Security > Microphone.
 - **Speech models.** The first use of a locale downloads Apple's model (status
   "downloading model"). Change `LOCALE` at the top of `main.js` (default
@@ -260,7 +263,7 @@ It has a built-in glossary of misheard dev terms, plus an optional
   `zh-TW`.
 - **Clearing the target's prompt before a send is a workaround.** Claude Code
   shows a grey suggested prompt, and `hc send` takes it for someone's unsent
-  draft and holds the send. Relay sends `space`, `backspace` first. If Herdr
+  draft and holds the send. Prompt Composer sends `space`, `backspace` first. If Herdr
   changes how it detects drafts, sends may start to hang for 30 s and then
   fail with a message about an unsent draft.
 - **`codex exec` waits on stdin** when stdin is a pipe: run it with stdin
@@ -269,10 +272,10 @@ It has a built-in glossary of misheard dev terms, plus an optional
   and trigger macOS permission prompts. It takes about 6 s per rewrite, against
   about 2 s for Haiku.
 - **PATH.** Herdr's `exec` gets a login shell's PATH, which can miss `claude`,
-  `codex` and `hc`. Relay asks `$SHELL -lic` once (zsh, bash, fish).
+  `codex` and `hc`. Prompt Composer asks `$SHELL -lic` once (zsh, bash, fish).
 - **Buttons.** `on_click` handlers must use the `cx` they receive
   (`(_e, cx) => …`), not the one from `render`, or clicks do nothing.
-- **Thumbnails** live in `appHome()/relay-thumbs/`: `image()` reads only under
+- **Thumbnails** live in `appHome()/prompt-composer-thumbs/`: `image()` reads only under
   the app's folder, and writing under `mods/` would reload the mod. Thumbnails
   are cleared after 1 day, full screenshots after 7 days.
 - Tested with herdr-app 0.1.20 and hc 0.1.23 on macOS 27 (Apple Silicon).
@@ -281,16 +284,16 @@ It has a built-in glossary of misheard dev terms, plus an optional
 
 ## Done when
 
-- [ ] `herdr-app check mods/relay` passes.
+- [ ] `herdr-app check mods/prompt-composer` passes.
 - [ ] The panel shows on the right, follows light and dark themes, and lists
       the focused terminal under Send to.
 - [ ] The first Record shows "Building speech helper…", then
-      `~/.cache/relay/VoiceInput.app` exists and recording starts; speech
+      `~/.cache/prompt-composer/VoiceInput.app` exists and recording starts; speech
       appears live and lands in the text area.
 - [ ] With `claude` or `codex` installed, a recording ending with Rewrite after
       recording on is rewritten and Undo restores the raw text; with neither,
       the rewrite buttons are gone and recording and sending still work.
 - [ ] Screenshot adds a thumbnail card; Send delivers the text plus
       `[Screenshot] <path>` lines to the target terminal and clears the panel.
-- [ ] Nothing under `~/.cache/relay/` holds message or transcript text after a
+- [ ] Nothing under `~/.cache/prompt-composer/` holds message or transcript text after a
       send.

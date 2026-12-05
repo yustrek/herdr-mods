@@ -1,0 +1,14 @@
+{
+  "place": "right",
+  "size": 320,
+  "title": "Prompt Composer",
+  "focusable": true,
+  "palette": [
+    {
+      "title": "Prompt Composer",
+      "command": "mod.open",
+      "args": { "name": "prompt-composer" },
+      "words": "prompt composer agent relay message send prompt voice dictation speech screenshot 語音 輸入 訊息 截圖"
+    }
+  ]
+}

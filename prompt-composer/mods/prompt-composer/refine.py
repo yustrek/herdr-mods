@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refine a speech transcript for the Herdr Relay mod, with the claude or codex CLI.
+"""Refine a speech transcript for the Herdr Prompt Composer mod, with the claude or codex CLI.
 
 Reads the raw transcript from stdin, prints the refined text to stdout.
 
@@ -13,7 +13,7 @@ Reads the raw transcript from stdin, prints the refined text to stdout.
 - --screen-file: the target terminal's last lines (read by the mod), used as context.
 
 Glossary: built-in developer terms, plus an optional file of your own
-(~/.config/herdr-relay/glossary.txt): one term per line,
+(~/.config/prompt-composer/glossary.txt): one term per line,
 optionally "correct ← misheard, misheard".
 No third-party packages: runs on the system python3.
 """
@@ -25,8 +25,8 @@ import sys
 import time
 from pathlib import Path
 
-CACHE_DIR = Path.home() / ".cache" / "relay"
-USER_GLOSSARY = Path.home() / ".config" / "herdr-relay" / "glossary.txt"
+CACHE_DIR = Path.home() / ".cache" / "prompt-composer"
+USER_GLOSSARY = Path.home() / ".config" / "prompt-composer" / "glossary.txt"
 MODEL = "haiku"
 
 # Dev / terminal vocabulary: Apple ASR turns these into real English words or Chinese

@@ -1,11 +1,11 @@
-// VoiceInput: on-device speech-to-text helper for the Herdr Relay mod.
+// VoiceInput: on-device speech-to-text helper for the Herdr Prompt Composer mod.
 //
 // Records from the default microphone and transcribes with Apple's
 // SpeechAnalyzer (same engine family as Voice Memos transcription).
 //
 // Usage (must run as the .app bundle so it owns its own TCC permissions):
 //   open -n -a VoiceInput.app --args --id <id> [--locale en-US] [--max 300]
-//        [--dir ~/.cache/relay]
+//        [--dir ~/.cache/prompt-composer]
 //
 // Files in <dir>:
 //   <id>.live.txt   rewritten on every update: finalized text + current volatile text
@@ -22,7 +22,7 @@ struct Options {
     var locale = "en-US"
     var maxSeconds = 300.0
     var dir = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent(".cache/relay").path
+        .appendingPathComponent(".cache/prompt-composer").path
 }
 
 func parseOptions() -> Options {

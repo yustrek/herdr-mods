@@ -1,15 +1,15 @@
-// Agent Relay (panel title "Relay"): capture. compose. send.
+// Prompt Composer: capture. compose. send.
 // Compose a message (typed, dictated and rewritten into a prompt, plus screenshots)
 // and send it to a chosen agent session.
 // Recording and transcription run in VoiceInput.app (Apple SpeechAnalyzer, on device),
-// built from this mod's helper/ into ~/.cache/relay/ on first use.
+// built from this mod's helper/ into ~/.cache/prompt-composer/ on first use.
 // The app talks through files in that folder: <id>.live.txt, <id>.final.txt,
 // <id>.status; creating <id>.stop ends the recording.
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, InputState, Input } from "gpui-base";
 import { exec, hc, run, theme, home, appHome, checking, readTextFile, watchFolder, spaces, panes, focused, nextCommand, window, props, shared, setShared } from "herdr";
 
-const DIR = `${home()}/.cache/relay`;
+const DIR = `${home()}/.cache/prompt-composer`;
 // Speech recognition language, passed to the helper (Apple locale id, e.g. en-US, ja-JP).
 // refine.py writes its rewrite in Chinese for zh-* and in English otherwise.
 const LOCALE = "en-US";
@@ -20,10 +20,10 @@ const CODEX_MODEL = "";
 const APP = `${DIR}/VoiceInput.app`;
 const MAX_SECONDS = 300;
 // This mod's own folder. Herdr has no API for it: if the mod is installed under another
-// name, change "relay" here too.
-const MOD = `${appHome()}/mods/relay`;
+// name, change "prompt-composer" here too.
+const MOD = `${appHome()}/mods/prompt-composer`;
 // A layout can override the defaults above per block, without editing this file:
-// "content": { "mod": "relay", "props": { "locale": "zh-TW", "refiner": "claude",
+// "content": { "mod": "prompt-composer", "props": { "locale": "zh-TW", "refiner": "claude",
 //   "codexModel": "", "maxSeconds": 300, "colors": { "accent": "#f26f21", "titleFont": "..." } } }
 // colors overrides any palette role below (theme colors plus field, fieldText,
 // fieldBorder, header, title) and titleFont (the title band's font).
@@ -37,10 +37,10 @@ const blockSettings = () => {
     colors: p.colors && typeof p.colors === "object" ? p.colors : {},
   };
 };
-// Shared state for other mods: "relay.recording" (true while recording), and
-// "relay.attach", a list of { path, name } PNGs another mod hands over to attach.
-const RECORDING = "relay.recording";
-const ATTACH = "relay.attach";
+// Shared state for other mods: "prompt-composer.recording" (true while recording), and
+// "prompt-composer.attach", a list of { path, name } PNGs another mod hands over to attach.
+const RECORDING = "prompt-composer.recording";
+const ATTACH = "prompt-composer.attach";
 const REFINE = `${MOD}/refine.py`;
 
 // Herdr's exec gets a login (not interactive) shell PATH, which may miss `claude`, `codex`, `hc`.
@@ -56,10 +56,10 @@ const envPath = async () => {
 };
 
 // Screenshots: full PNGs in SHOTS (sent to agents as paths, deleted after 7 days);
-// small previews in ~/.config/herdr-app/relay-thumbs/: image() only reads under
+// small previews in ~/.config/herdr-app/prompt-composer-thumbs/: image() only reads under
 // ~/.config/herdr-app and skips hidden folders; outside mods/ so writes don't reload mods.
 const SHOTS = `${DIR}/shots`;
-const THUMBS = "relay-thumbs";
+const THUMBS = "prompt-composer-thumbs";
 const THUMBS_ABS = `${appHome()}/${THUMBS}`;
 const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 
@@ -92,7 +92,7 @@ const read = async (path) => (await readTextFile(path).catch(() => null)) ?? "";
 
 const FILTER_FROM = 8; // the picker gets a search box from this many terminals
 
-export default class Relay extends View {
+export default class PromptComposer extends View {
   init(_props, cx) {
     this.cfg = blockSettings();
     this.phase = "idle";   // idle | starting | recording | finishing
@@ -127,11 +127,7 @@ export default class Relay extends View {
     readTextFile(AUTO_OFF).then((v) => { if (v != null) this.set(cx, { autoRefine: false }); }).catch(() => null);
     readTextFile(SCREEN_ON).then((v) => { if (v != null) this.set(cx, { screenCtx: true }); }).catch(() => null);
     // Refine needs the claude or codex CLI: without one the rewrite buttons and auto rewrite are hidden.
-    cx.spawn(async (cx) => {
-      const has = async (cmd) => (await exec("env", [`PATH=${await envPath()}`, "sh", "-c", `command -v ${cmd}`]).catch(() => ({ code: 1 }))).code === 0;
-      const order = this.cfg.refiner === "auto" ? ["claude", "codex"] : [this.cfg.refiner];
-      for (const e of order) if (await has(e)) { this.set(cx, { engine: e }); return; }
-    });
+    this.detectEngine(cx);
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
@@ -239,7 +235,7 @@ export default class Relay extends View {
     if (checking() || this.phase !== "idle" || this.building) return;
     cx.spawn(async (cx) => {
       if (!(await this.ensureApp(cx))) return;
-      const id = `relay-${Date.now()}`;
+      const id = `pc-${Date.now()}`;
       this.set(cx, { phase: "starting", id, live: "", msg: "" });
       this.prefetch = this.screenCtx && this.engine ? this.readScreen(id, this.target) : null;
       const r = await exec("open", ["-n", "-a", APP, "--args", "--id", id, "--max", String(this.cfg.maxSeconds), "--locale", this.cfg.locale, "--dir", DIR]).catch((e) => ({ code: -1, stderr: String(e) }));
@@ -289,14 +285,32 @@ export default class Relay extends View {
     if (auto) this.refine(cx, "prompt", finalize);
   }
 
+  // Find the rewrite CLI. Retried from tick() every 10 s and when the ⋯ menu opens while
+  // none is found, since a run cut short (a block reloaded or hidden mid-check) would
+  // otherwise leave rewrite off until the next reload.
+  detectEngine(cx) {
+    // A run cut short never clears `detecting`, so treat one older than 20 s as gone.
+    if (this.engine || (this.detecting && Date.now() - this.detectAt < 20000)) return;
+    this.detecting = true;
+    this.detectAt = Date.now();
+    cx.spawn(async (cx) => {
+      const has = async (cmd) => (await exec("env", [`PATH=${await envPath()}`, "sh", "-c", `command -v ${cmd}`]).catch(() => ({ code: 1 }))).code === 0;
+      const order = this.cfg.refiner === "auto" ? ["claude", "codex"] : [this.cfg.refiner];
+      try {
+        for (const e of order) if (await has(e)) { this.set(cx, { engine: e }); return; }
+      } finally { this.detecting = false; }
+    });
+  }
+
   async tick(cx) {
+    if (!this.engine && Date.now() - (this.detectAt ?? 0) > 10000) this.detectEngine(cx);
     await this.takeHanded(cx);
     if (this.phase !== "finishing" && !this.refining) return;
     if (this.refining) this.stage = (await read(STAGE)).trim() || null;
     cx.notify();
   }
 
-  // PNGs another mod handed over in shared "relay.attach" (for example a dock button that
+  // PNGs another mod handed over in shared "prompt-composer.attach" (for example a dock button that
   // watches SHOTS while this panel is hidden and so not running).
   async takeHanded(cx) {
     const handed = shared(ATTACH);
@@ -587,8 +601,8 @@ export default class Relay extends View {
     // Title band: icon + name on a darker strip, status on the right.
     const title = h_flex().flex_none().justify_between().items_center().gap(8).px(12).py(9).rounded_t(10).bg(t.header).border_b(2).border_color(t.accent)
       .child(h_flex().flex_none().gap(7).items_center()
-        .child(svg("mods/relay/send.svg").size(16).flex_none().text_color(t.accent))
-        .child(div().when(Boolean(t.titleFont), (el) => el.font_family(t.titleFont)).text_size(15).font_bold().text_color(t.title).child("Relay")))
+        .child(svg("mods/prompt-composer/send.svg").size(16).flex_none().text_color(t.accent))
+        .child(div().when(Boolean(t.titleFont), (el) => el.font_family(t.titleFont)).text_size(15).font_bold().text_color(t.title).child("Prompt Composer")))
       .child(h_flex().min_w(0).gap(6).items_center()
         .child(div().flex_none().size(8).rounded(4).bg(status[0]).when(this.phase !== "idle" || Boolean(this.refining) || this.sending, (el) => el.loop("opacity", { from: 0.3, to: 1, period: 1200 })))
         .child(div().min_w(0).truncate().text_size(12).text_color(t.muted).child(status[1])));
@@ -634,7 +648,7 @@ export default class Relay extends View {
           .child(div().truncate().text_size(12).font_semibold().text_color(current ? t.foreground : t.dim).child(current?.name ?? "No terminal to send to"))
           .when(Boolean(current), (el) => el.child(div().truncate().text_size(10.5).text_color(t.dim).child(`${current.space} › ${current.detail}`))))
         .when(Boolean(current), (el) => el.child(statusDot(t, current.status)))
-        .child(svg(`mods/relay/chevron-${this.pickOpen ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim)))
+        .child(svg(`mods/prompt-composer/chevron-${this.pickOpen ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim)))
       .when(this.pickOpen, (el) => el.child(this.picker(t, targets)));
 
     // Actions right under the content, in the order they're used: record / shoot, then send.
@@ -676,7 +690,7 @@ export default class Relay extends View {
         .child(btn("rec", recLabel, false, (_e, cx) => (this.phase === "idle" ? this.start(cx) : this.stop(cx)), this.phase === "idle" || recording).flex_1())
         .child(btn("shot", "Screenshot", false, (_e, cx) => this.shoot(cx), !this.shooting).flex_1()))
       .child(h_flex().gap(6).items_center()
-        .child(btn("more", "⋯", this.more, (_e, cx) => this.set(cx, { more: !this.more })).flex_none())
+        .child(btn("more", "⋯", this.more, (_e, cx) => { if (!this.more) this.detectEngine(cx); this.set(cx, { more: !this.more }); }).flex_none())
         .when(this.undo != null, (el) => el.child(btn("undo", "Undo", false, (_e, cx) => this.restore(cx), !busy).flex_none()))
         .child(main.flex_1()))
       .when(this.more, (el) => el.child(menu))
@@ -728,8 +742,8 @@ export default class Relay extends View {
           .child(h_flex().id(`sp-${sp}`).gap(6).px(4).py(4).rounded(5).items_center()
             .when(!here_, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover))
               .on_click((_e, cx) => { open ? this.openSpaces.delete(sp) : this.openSpaces.add(sp); cx.notify(); }))
-            .child(svg(`mods/relay/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none().text_color(here_ ? t.dim + "00" : t.dim))
-            .child(svg("mods/relay/folder.svg").size(14).flex_none().text_color(here_ ? t.accent : t.muted))
+            .child(svg(`mods/prompt-composer/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none().text_color(here_ ? t.dim + "00" : t.dim))
+            .child(svg("mods/prompt-composer/folder.svg").size(14).flex_none().text_color(here_ ? t.accent : t.muted))
             .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(here_ ? t.foreground : t.muted).child(sp || "Other"))
             .when(here_, (el) => el.child(div().flex_none().px(5).rounded(4).bg(t.accent).text_size(10).font_semibold().text_color(t.solid_foreground).child("current")))
             .child(div().flex_none().px(6).rounded(8).bg(t.hover).text_size(10.5).text_color(t.dim).child(String(items.length))))

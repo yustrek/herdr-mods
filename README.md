@@ -11,12 +11,12 @@
 
 ## Mods
 
-| Mod                       | Description                                                              | Platform  |
-| :------------------------ | :----------------------------------------------------------------------- | :-------: |
-| [**Agent&nbsp;Relay**](relay/) | Compose prompts for coding agents: built-in macOS dictation, screenshots, prompt rewrite, send to any terminal | macOS&nbsp;26+ |
+| Mod                                          | Description                                                                                                    | Platform       |
+| :------------------------------------------- | :------------------------------------------------------------------------------------------------------------- | :------------: |
+| [**Prompt&nbsp;Composer**](prompt-composer/) | Compose prompts for coding agents: built-in macOS dictation, screenshots, prompt rewrite, send to any terminal | macOS&nbsp;26+ |
 
 <p align="center">
-  <a href="relay/"><img src="relay/preview.png" alt="Agent Relay" width="660"></a>
+  <a href="prompt-composer/"><img src="prompt-composer/preview.png" alt="Prompt Composer" width="640"></a>
 </p>
 
 ---

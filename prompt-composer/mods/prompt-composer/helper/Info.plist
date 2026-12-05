@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key>
-  <string>local.herdr.relay</string>
+  <string>local.herdr.prompt-composer</string>
   <key>CFBundleName</key>
   <string>VoiceInput</string>
   <key>CFBundleExecutable</key>
@@ -19,8 +19,8 @@
   <key>LSUIElement</key>
   <true/>
   <key>NSMicrophoneUsageDescription</key>
-  <string>VoiceInput records your voice to transcribe it for the Herdr Relay panel.</string>
+  <string>VoiceInput records your voice to transcribe it for the Herdr Prompt Composer panel.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
-  <string>VoiceInput transcribes your voice on this Mac for the Herdr Relay panel.</string>
+  <string>VoiceInput transcribes your voice on this Mac for the Herdr Prompt Composer panel.</string>
 </dict>
 </plist>
