@@ -51,7 +51,8 @@ microphone when macOS asks.
 ### 3. Send
 
 Press **Stop**. The transcript lands in the text box, rewritten into a prompt
-if a rewrite CLI is found; **Undo** restores the raw text. Press **Send**.
+if a rewrite CLI is found; **Undo** restores the raw text. Press **Send**, or
+⌘Enter / Shift+Enter in the text box.
 
 > [!NOTE]
 > The first use of each language downloads Apple's speech model. After that,

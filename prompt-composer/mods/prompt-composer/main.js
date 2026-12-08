@@ -111,6 +111,8 @@ export default class PromptComposer extends View {
     this.text = TextareaState.new({ value: "", placeholder: "Type a message, or record / screenshot", rows: 2 });
     this.text.set_auto_grow(2, 8);
     this.text.on("change", (_e, cx) => cx.notify());
+    // The textarea fires "submit" on every Enter; `secondary` is ⌘, `shift` is Shift. Plain Enter adds a line.
+    this.text.on("submit", (e, cx) => { if (e?.secondary || e?.shift) this.sendKey(cx); });
     this.pickOpen = false;           // target picker expanded
     this.more = false;               // secondary actions row shown
     this.openSpaces = new Set();     // other spaces expanded in the picker
@@ -376,6 +378,12 @@ export default class PromptComposer extends View {
     if (!shots.length) return text;
     const lines = shots.map((x) => `[Screenshot] ${x.path}`).join("\n");
     return text ? `${text}\n\n${lines}` : `Please look at this screenshot:\n${lines}`;
+  }
+
+  // ⌘Enter or Shift+Enter in the text box: Send, when the button would be enabled.
+  sendKey(cx) {
+    if (this.phase !== "idle" || this.refining || this.building) return;
+    this.send(cx);
   }
 
   send(cx) {

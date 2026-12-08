@@ -134,6 +134,9 @@ Buttons are 28px high with 7px corners and 12px text.
 
 ### Send
 
+- Send button, or ⌘Enter / Shift+Enter in the text box (Enter adds a line).
+  The textarea's `submit` fires on every Enter; it sends only when the event's
+  `secondary` (⌘) or `shift` is set.
 - Focuses the target and sends the text with `hc send`. Each screenshot is
   added as a line `[Screenshot] <absolute path>`.
 - The text area clears. On failure the text and screenshots come back and the
