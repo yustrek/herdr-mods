@@ -595,7 +595,7 @@ export default class PromptComposer extends View {
       .border_1().border_color(primary ? t.solid : t.input).bg(primary ? t.solid : t.raised)
       .text_color(primary ? t.solid_foreground : t.foreground).text_size(12)
       .when(enabled, (el) => el.cursor_pointer().hover((st) => st.opacity(0.85)).on_click(action))
-      .when(!enabled, (el) => el.opacity(0.4)).child(label);
+      .when(!enabled, (el) => el.border_dashed().border_color(t.input).bg(t.chrome).text_color(t.dim)).child(label);
 
     const since = (at) => (at ? ` ${sec(Date.now() - at)}` : "");
     const verb = this.refining === "clean" ? "cleaning up" : "rewriting";
