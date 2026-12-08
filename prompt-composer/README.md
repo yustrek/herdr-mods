@@ -164,6 +164,39 @@ my-service
 > speak, keep **Rewrite after recording** on, add a glossary, and turn on
 > **Include terminal screen** so on-screen file names guide the fix.
 
+### Rewrite log (opt-in)
+
+To review how rewrites turn out, create `~/.config/prompt-composer/refine-log.on`.
+Each **Rewrite as prompt**, **Clean up** and rewrite after recording then appends one
+JSON line to `~/.cache/prompt-composer/refine-log.jsonl`: time, mode, engine, model,
+locale, the terminal screen sent as context, your text, the result (or the error) and
+how long the CLI took. It stays on your machine; delete the `.on` file to stop.
+
+```sh
+touch ~/.config/prompt-composer/refine-log.on
+```
+
+While the log is on, each rewrite also gets feedback lines under the same id:
+**👍 / 👎** buttons appear next to Undo after a rewrite, pressing **Undo** logs
+`undo`, and **Send** logs the text you actually sent, after any hand edits. Comparing
+that sent text with the rewrite shows what you wanted instead.
+
+### Personal layer
+
+`~/.config/prompt-composer/personal.md`, if present, is appended to the rewrite's
+system prompt: your own rules and a few examples (raw text → what you want), which
+win over the general rules. `<!-- comments -->` in it are not sent. Keep it short
+(5–8 examples at most): the whole file goes with every rewrite.
+
+```markdown
+## Rules
+- Keep English sentences in English.
+
+## Examples
+Raw: commit 一下然後 push 不要 force
+Want: commit 後 push，不要 force push。
+```
+
 ---
 
 ## How it works

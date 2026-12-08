@@ -84,6 +84,10 @@ const AUTO_OFF = `${DIR}/auto-refine.off`;
 // Off by default: that text goes to the model along with the transcript.
 const SCREEN_ON = `${DIR}/screen-context.on`;
 
+// Flag file: present = refine.py logs each rewrite, and the panel shows 👍 👎 after one and
+// logs Undo and the sent text as feedback (all local; see refine.py).
+const LOG_ON = `${home()}/.config/prompt-composer/refine-log.on`;
+
 // refine.py writes its current step here ("claude" | "codex") while it runs.
 const STAGE = `${DIR}/refine.stage`;
 const sec = (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -102,6 +106,8 @@ export default class PromptComposer extends View {
     this.watch = null;
     this.refining = null;  // null | "clean" | "prompt"
     this.undo = null;      // text before the last refine
+    this.logOn = false;    // LOG_ON exists: rewrites are logged and get feedback
+    this.lastRun = null;   // { id, rated } of the last rewrite, until Send, Undo, Clear or the next one
     this.shots = [];       // [{ path, name }] attached screenshots
     this.shooting = false;
     this.autoRefine = true; // rewrite into a prompt when a recording ends; off if AUTO_OFF exists
@@ -128,6 +134,7 @@ export default class PromptComposer extends View {
     cx.timer.every(2000, (cx) => this.peekSuggestion(cx));
     readTextFile(AUTO_OFF).then((v) => { if (v != null) this.set(cx, { autoRefine: false }); }).catch(() => null);
     readTextFile(SCREEN_ON).then((v) => { if (v != null) this.set(cx, { screenCtx: true }); }).catch(() => null);
+    readTextFile(LOG_ON).then((v) => { if (v != null) this.set(cx, { logOn: true }); }).catch(() => null);
     // Refine needs the claude or codex CLI: without one the rewrite buttons and auto rewrite are hidden.
     this.detectEngine(cx);
     cx.spawn(async (cx) => {
@@ -392,10 +399,11 @@ export default class PromptComposer extends View {
     const term = this.target;
     if ((!text && !shots.length) || !term || this.sending) return;
     const msg = this.message(text, shots);
+    this.feedback("sent", text);
     // Clear and focus at once so the window feels instant; hc may still be waiting
     // (it holds a send while the terminal looks like it has someone's unfinished draft).
     this.text.set_value("");
-    this.set(cx, { sending: true, msg: "Sending…", undo: null, shots: [] });
+    this.set(cx, { sending: true, msg: "Sending…", undo: null, shots: [], lastRun: null });
     run("pane.focus", { terminal: term });
     cx.spawn(async (cx) => {
       const t0 = Date.now();
@@ -513,7 +521,8 @@ export default class PromptComposer extends View {
     const text = this.text.value().trim();
     if (!text || this.refining || !this.engine) return;
     this.refineAt = Date.now();
-    this.set(cx, { refining: mode, stage: null, msg: "" });
+    const runId = `${stamp()}-${Math.random().toString(36).slice(2, 6)}`;
+    this.set(cx, { refining: mode, stage: null, msg: "", lastRun: null });
     cx.spawn(async (cx) => {
       await exec("rm", ["-f", STAGE]).catch(() => null);
       const t0 = this.refineAt;
@@ -526,7 +535,7 @@ export default class PromptComposer extends View {
       const own = this.screenCtx && !screenFile ? await this.readScreen(`refine-${Date.now()}`, this.target) : null;
       if (own) screenFile = own.file;
       const ctx = this.screenCtx && screenFile ? ["--screen-file", screenFile] : [];
-      const args = ["/usr/bin/python3", REFINE, "--mode", mode, "--engine", this.engine, ...(this.cfg.codexModel ? ["--codex-model", this.cfg.codexModel] : []), "--locale", this.cfg.locale, ...ctx];
+      const args = ["/usr/bin/python3", REFINE, "--mode", mode, "--engine", this.engine, ...(this.cfg.codexModel ? ["--codex-model", this.cfg.codexModel] : []), "--locale", this.cfg.locale, ...ctx, ...(this.logOn ? ["--log-id", runId] : [])];
       const script = 'printf %s "$1" | "${@:2}"';
       const r = await exec("env", [`PATH=${await envPath()}`, "LC_CTYPE=UTF-8", "bash", "-c", script, "bash", text, ...args], { timeout: 90000 })
         .catch((e) => ({ code: -1, stderr: String(e) }));
@@ -558,14 +567,31 @@ export default class PromptComposer extends View {
       // Edited while the rewrite ran: keep the user's text.
       if (this.text.value().trim() !== text) { this.set(cx, { refining: null }); this.flash(cx, "Text changed meanwhile; rewrite skipped"); return; }
       this.text.set_value(out);
-      this.set(cx, { refining: null, undo: text });
+      this.set(cx, { refining: null, undo: text, lastRun: this.logOn ? { id: runId, rated: null } : null });
     });
   }
 
   restore(cx) {
     if (this.undo == null) return;
+    this.feedback("undo");
     this.text.set_value(this.undo);
-    this.set(cx, { undo: null });
+    this.set(cx, { undo: null, lastRun: null });
+  }
+
+  // Feedback on the last rewrite, appended to refine.py's log under the run's id.
+  // "sent" carries the text actually sent (after any hand edits).
+  feedback(kind, text = "") {
+    const run_ = this.lastRun;
+    if (!run_ || !this.logOn) return;
+    const script = 'printf %s "$1" | "${@:2}"';
+    exec("env", ["LC_CTYPE=UTF-8", "bash", "-c", script, "bash", text, "/usr/bin/python3", REFINE, "--feedback", kind, "--log-id", run_.id]).catch(() => null);
+  }
+
+  rate(cx, kind) {
+    if (!this.lastRun || this.lastRun.rated) return;
+    this.feedback(kind);
+    this.set(cx, { lastRun: { ...this.lastRun, rated: kind } });
+    this.flash(cx, kind === "good" ? "Logged 👍" : "Logged 👎 (the text you send will be logged too)");
   }
 
   copy(cx) {
@@ -690,7 +716,7 @@ export default class PromptComposer extends View {
           .child(btn("prompt", "Rewrite as prompt", false, (_e, cx) => this.refine(cx, "prompt"), Boolean(text) && !busy))
           .child(btn("clean", "Clean up", false, (_e, cx) => this.refine(cx, "clean"), Boolean(text) && !busy)))
         .child(btn("copy", "Copy", false, (_e, cx) => this.copy(cx), Boolean(text)))
-        .child(btn("clear", "Clear", false, (_e, cx) => { this.text.set_value(""); this.set(cx, { undo: null }); }, Boolean(text) && !busy)))
+        .child(btn("clear", "Clear", false, (_e, cx) => { this.text.set_value(""); this.set(cx, { undo: null, lastRun: null }); }, Boolean(text) && !busy)))
       .when(Boolean(this.engine), (el) => el.child(settings))
       .when(!this.engine, (el) => el.child(div().text_size(11).text_color(t.dim).child(this.cfg.refiner === "auto" ? "No claude or codex CLI found: rewrite and clean up are off" : `${this.cfg.refiner} CLI not found: rewrite and clean up are off`)));
     const actions = v_flex().flex_none().gap(6).px(12).pt(8).pb(12)
@@ -700,6 +726,10 @@ export default class PromptComposer extends View {
       .child(h_flex().gap(6).items_center()
         .child(btn("more", "⋯", this.more, (_e, cx) => { if (!this.more) this.detectEngine(cx); this.set(cx, { more: !this.more }); }).flex_none())
         .when(this.undo != null, (el) => el.child(btn("undo", "Undo", false, (_e, cx) => this.restore(cx), !busy).flex_none()))
+        // Rate the last rewrite (only while logging); gone once rated.
+        .when(Boolean(this.lastRun) && !this.lastRun?.rated, (el) => el
+          .child(btn("good", "👍", false, (_e, cx) => this.rate(cx, "good"), !busy).px(8).flex_none())
+          .child(btn("bad", "👎", false, (_e, cx) => this.rate(cx, "bad"), !busy).px(8).flex_none()))
         .child(main.flex_1()))
       .when(this.more, (el) => el.child(menu))
       .when(Boolean(this.msg), (el) => el.child(div().text_size(11.5).text_color(t.dim).child(this.msg)))

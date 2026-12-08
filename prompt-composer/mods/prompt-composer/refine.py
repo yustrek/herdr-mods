@@ -3,7 +3,8 @@
 
 Reads the raw transcript from stdin, prints the refined text to stdout.
 
-  refine.py --mode clean|prompt [--engine claude|codex] [--locale en-US] [--screen-file f]
+  refine.py --mode clean|prompt [--engine claude|codex] [--locale en-US] [--screen-file f] [--log-id id]
+  refine.py --feedback good|bad|undo|sent --log-id id   (stdin: the sent text, for "sent")
 
 - clean:  fix ASR errors (terms, names), add punctuation, drop fillers; keep meaning.
 - prompt: same, then rewrite into a clear instruction for a coding agent.
@@ -11,6 +12,16 @@ Reads the raw transcript from stdin, prints the refined text to stdout.
   without your config.toml; --codex-model picks the model, else Codex's default).
 - --locale: the speech locale; zh-* gets Chinese instructions and output, anything else English.
 - --screen-file: the target terminal's last lines (read by the mod), used as context.
+
+Log (opt-in): when ~/.config/prompt-composer/refine-log.on exists, each run appends one
+JSON line (id, time, mode, engine, model, locale, personal, screen, input, output or error,
+ms) to ~/.cache/prompt-composer/refine-log.jsonl, for reviewing rewrites later. The mod adds
+feedback lines with the same id: good / bad (the 👍 👎 buttons), undo, and sent (the text
+actually sent, after any hand edits). Local only.
+
+Personal layer: ~/.config/prompt-composer/personal.md, if present, is appended to the
+system prompt: your own rules and examples (raw text → what you want), which win over the
+general rules. <!-- comments --> in it are not sent.
 
 Glossary: built-in developer terms, plus an optional file of your own
 (~/.config/prompt-composer/glossary.txt): one term per line,
@@ -20,6 +31,7 @@ No third-party packages: runs on the system python3.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -27,6 +39,9 @@ from pathlib import Path
 
 CACHE_DIR = Path.home() / ".cache" / "prompt-composer"
 USER_GLOSSARY = Path.home() / ".config" / "prompt-composer" / "glossary.txt"
+LOG_ON = Path.home() / ".config" / "prompt-composer" / "refine-log.on"
+LOG_FILE = CACHE_DIR / "refine-log.jsonl"
+PERSONAL = Path.home() / ".config" / "prompt-composer" / "personal.md"
 MODEL = "haiku"
 
 # Dev / terminal vocabulary: Apple ASR turns these into real English words or Chinese
@@ -107,6 +122,19 @@ SYSTEM_EN = {
 }
 
 
+def personal(zh):
+    # The user's own rules and examples, without <!-- comments -->; "" when absent or empty.
+    try:
+        text = re.sub(r"<!--.*?-->", "", PERSONAL.read_text(encoding="utf-8"), flags=re.S).strip()
+    except OSError:
+        return ""
+    if not text:
+        return ""
+    head = ("以下是這位使用者的個人偏好與範例，跟上面的一般規則衝突時以這裡為準：" if zh
+            else "This user's own preferences and examples; they win over the general rules above:")
+    return "\n\n<personal>\n" + head + "\n" + text + "\n</personal>"
+
+
 def glossary():
     lines = ["# Dev and terminal terms (correct ← often misheard)", DEV_TERMS.strip()]
     try:
@@ -125,6 +153,18 @@ def stage(name):
     # Current step for the mod's status line (it polls this file while refining).
     try:
         STAGE.write_text(name, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def log(**entry):
+    # Opt-in record of each run (see the docstring); never fails the rewrite.
+    if not LOG_ON.exists():
+        return
+    try:
+        entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **entry}
+        with LOG_FILE.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except OSError:
         pass
 
@@ -184,9 +224,15 @@ def main():
     ap.add_argument("--codex-model")
     ap.add_argument("--locale", default="en-US")
     ap.add_argument("--screen-file")
+    ap.add_argument("--log-id", default="")
+    ap.add_argument("--feedback", choices=("good", "bad", "undo", "sent"))
     args = ap.parse_args()
 
     raw = sys.stdin.read().strip()
+    # Feedback on an earlier run: one log line with its id (and the sent text, for "sent").
+    if args.feedback:
+        log(id=args.log_id, feedback=args.feedback, **({"sent": raw} if args.feedback == "sent" else {}))
+        return 0
     if not raw:
         return 0
 
@@ -204,16 +250,22 @@ def main():
         parts.append("<screen>\n" + label + "\n" + ctx + "\n</screen>")
     parts.append("<transcript>\n" + raw + "\n</transcript>")
 
-    system = (SYSTEM if args.locale.lower().startswith("zh") else SYSTEM_EN)[args.mode]
+    zh = args.locale.lower().startswith("zh")
+    own = personal(zh)
+    system = (SYSTEM if zh else SYSTEM_EN)[args.mode] + own
     t2 = time.monotonic()
     stage(args.engine)
     try:
         prompt = "\n\n".join(parts)
         text, model = run_codex(system, prompt, args.codex_model) if args.engine == "codex" else run_claude(system, prompt)
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+        log(id=args.log_id, mode=args.mode, engine=args.engine, locale=args.locale, personal=bool(own), screen=ctx, input=raw,
+            error=str(e)[-500:], ms=round((time.monotonic() - t2) * 1000))
         sys.stderr.write(str(e))
         return 1
     t3 = time.monotonic()
+    log(id=args.log_id, mode=args.mode, engine=args.engine, model=model, locale=args.locale, personal=bool(own), screen=ctx, input=raw,
+        output=text, ms=round((t3 - t2) * 1000))
     sys.stdout.write(text + "\n")
     # Timing for the mod's ⏱ line (it reads this line from stderr on success).
     ms = lambda a, b: round((b - a) * 1000)
